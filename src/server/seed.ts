@@ -11,7 +11,7 @@ export function seed(c: Components): void {
   const asterion = id.createOrganisation({ name: 'Asterion Global', kind: 'asterion' });
   const meridian = id.createOrganisation({ name: 'Meridian Energy', kind: 'client' });
   const vantage = id.createOrganisation({ name: 'Vantage Petrochem', kind: 'client' });
-  id.createOrganisation({ name: 'Nordic Partner AS', kind: 'partner' });
+  const partner = id.createOrganisation({ name: 'Nordic Partner AS', kind: 'partner' });
 
   const mk = (name: string, roles: Parameters<typeof id.createPerson>[0]['roles'], office = 'London') =>
     id.createPerson({ name, email: `${name.toLowerCase().replace(/[^a-z]+/g, '.')}@asterion.example`, organisationId: asterion.id, office, roles });
@@ -28,11 +28,14 @@ export function seed(c: Components): void {
   const karim = mk('Karim Said', ['specialist'], 'Cairo');
   const lena = mk('Lena Berg', ['specialist'], 'Oslo');
   const mateo = mk('Mateo Ruiz', ['specialist'], 'Madrid');
+  const nina = id.createPerson({ name: 'Nina Holm', email: 'nina.holm@nordic-partner.example', organisationId: partner.id, office: 'Oslo', roles: ['partner'] });
+  const omar = id.createPerson({ name: 'Omar Haddad', email: 'omar.haddad@meridian.example', organisationId: meridian.id, office: 'Houston', roles: ['client_representative'] });
 
   const refinery = id.createProject({ name: 'Meridian Refinery Turnaround', clientId: meridian.id, status: 'active' });
   const terminal = id.createProject({ name: 'Vantage Terminal Audit', clientId: vantage.id, status: 'active' });
   for (const p of [grace, hiro, aisha, ben, chloe, dev, farid, karim, lena, mateo]) id.addMember(refinery.id, p.id, 'team');
   for (const p of [grace, hiro, farid]) id.addMember(terminal.id, p.id, 'team');
+  id.addMember(refinery.id, omar.id, 'client');
   void ivan; void elena;
 
   const iso = (t: number) => new Date(t).toISOString();
@@ -49,7 +52,7 @@ export function seed(c: Components): void {
   const v1 = kn.createVersion(aisha, proc.id, { kind: 'canonical', sections: [
     { heading: 'Preparation', body: 'Isolate the vessel, confirm the permit and record the gauge serial numbers.' },
     { heading: 'Visual inspection', body: 'Inspect welds and nozzles. Record every indication larger than 2 mm.' },
-    { heading: 'Thickness survey', body: 'Measure wall thickness at the marked grid points and record in millimetres.' }] });
+    { heading: 'Thickness survey', body: 'Measure wall thickness at the marked grid points and record in millimetres.', ownerOrganisationId: partner.id }] });
   kn.submit(aisha, v1.id);
   kn.approve(ben, v1.id, { decision: 'approved', reason: 'Matches the current standard.' });
   kn.approve(chloe, v1.id, { decision: 'approved', reason: 'Checked against the regional addendum.' });

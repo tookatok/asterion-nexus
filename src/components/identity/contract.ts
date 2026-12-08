@@ -1,7 +1,7 @@
 // IdentityComponent: who is who, and which projects they belong to.
 // The HR system, Project System and Client Authorisation List are simulated here (decision D18).
 export const ROLES = ['field_engineer', 'project_manager', 'author', 'reviewer', 'knowledge_steward',
-  'supervisor', 'security_officer', 'director', 'specialist'] as const;
+  'supervisor', 'security_officer', 'director', 'specialist', 'partner', 'client_representative'] as const;
 export type Role = (typeof ROLES)[number];
 
 export interface Organisation { id: string; name: string; kind: 'asterion' | 'client' | 'partner' }
@@ -19,3 +19,6 @@ export interface IdentityApi {
   listProjectsFor(actor: Person): Project[];
   listPeople(): Person[];
 }
+
+/** Actor catalogue of Coursework 1 (Table 3), with the use cases each actor can perform in this prototype. */
+export interface ActorInfo { role: string; kind: string; summary: string; does: string[]; limits: string }

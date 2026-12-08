@@ -2,7 +2,7 @@ import type { Db } from '../../shared/kernel.ts';
 import { badRequest, clock, conflict, forbidden, inTx, newId, notFound } from '../../shared/kernel.ts';
 import type { AuditApi } from '../audit/contract.ts';
 import type { IdentityApi, Person } from '../identity/contract.ts';
-import type { Assignment, Certification, ClientAcceptance, Eligibility, SearchCriteria, Specialist } from './contract.ts';
+import type { Assignment, Certification, ClientAcceptance, Eligibility, SearchCriteria, Specialist, SpecialistApi } from './contract.ts';
 
 const HOUR = 3_600_000;
 const MAX_HOURS = 24 * 31;
@@ -42,7 +42,7 @@ export function slotsBetween(startAt: string, endAt: string): string[] {
   return Array.from({ length: n }, (_, i) => new Date(s + i * HOUR).toISOString());
 }
 
-export class SpecialistService {
+export class SpecialistService implements SpecialistApi {
   db: Db;
   identity: IdentityApi;
   audit: AuditApi;
@@ -273,5 +273,21 @@ export class SpecialistService {
     });
     this.audit.record({ actorId: actor.id, action: 'assignment.cancelled', entityType: 'assignment', entityId: assignmentId });
     return this.getAssignment(assignmentId);
+  }
+
+  // ---------- read models for the insight component (UC02, UC03) ----------
+  assignmentsFor(projectId: string) {
+    return this.listAssignments(projectId).map((a) => {
+      const acc = a.acceptances.find((x) => x.status === 'accepted');
+      const live = a.reservations.filter((r) => r.status === 'confirmed').reduce((n, r) => n + r.slots, 0);
+      return { id: a.id, specialistId: a.specialistId, specialistName: a.specialistName, status: a.status, startAt: a.startAt, endAt: a.endAt,
+        requiredCertification: a.requiredCertification, accepted: !!acc, acceptedBy: acc?.decidedBy ?? '', reservedSlots: live,
+        permissionsStatus: a.permissionsStatus,
+        certificates: (this.profile(a.specialistId)?.certifications ?? []).map((c) => ({ name: c.name, validFrom: c.validFrom, validTo: c.validTo })) };
+    });
+  }
+  allocations() {
+    return (this.db.prepare('SELECT specialist_id, status, start_at, end_at FROM specialist_assignment').all() as Row[])
+      .map((r) => ({ specialistId: r.specialist_id, status: r.status, hours: (Date.parse(r.end_at) - Date.parse(r.start_at)) / 3_600_000 }));
   }
 }

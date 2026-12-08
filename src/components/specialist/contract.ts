@@ -19,3 +19,11 @@ export interface TimeSlot { specialistId: string; slotStart: string; reservation
 
 export interface Eligibility { eligible: boolean; reasons: string[] }
 export interface SearchCriteria { skill: string; requiredCertification?: string; minExperienceYears?: number; startAt: string; endAt: string }
+
+/** Read-only interface offered to the insight component. */
+export interface SpecialistApi {
+  assignmentsFor(projectId: string): { id: string; specialistId: string; specialistName: string; status: AssignmentStatus; startAt: string; endAt: string;
+    requiredCertification: string; accepted: boolean; acceptedBy: string; reservedSlots: number; permissionsStatus: PermissionsStatus;
+    certificates: { name: string; validFrom: string; validTo: string }[] }[];
+  allocations(): { specialistId: string; status: AssignmentStatus; hours: number }[];
+}

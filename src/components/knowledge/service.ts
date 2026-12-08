@@ -2,7 +2,7 @@ import type { Db, Json } from '../../shared/kernel.ts';
 import { badRequest, canonicalJson, clock, conflict, forbidden, inTx, newId, notFound, sha256 } from '../../shared/kernel.ts';
 import type { AuditApi } from '../audit/contract.ts';
 import type { IdentityApi, Person } from '../identity/contract.ts';
-import type { Adoption, Approval, KnowledgeApi, Procedure, ProcedureVersion, Section, SectionInput,
+import type { Adoption, Approval, KnowledgeApi, PublishedHit, Procedure, ProcedureVersion, Section, SectionInput,
   TemporaryException, VersionKind, VersionSummary } from './contract.ts';
 
 export const MAX_EXCEPTION_DAYS = 7; // decision D7
@@ -272,5 +272,41 @@ export class KnowledgeService implements KnowledgeApi {
         adoptedAt: r.adopted_at, newerVersion: latest && latest.versionNo > r.version_no ? latest : null });
     }
     return out;
+  }
+
+  // ---------- read models for the insight component (UC01, UC02, UC03) ----------
+  searchPublished(q: string): PublishedHit[] {
+    const like = `%${q.trim().toLowerCase().replace(/[%_]/g, '')}%`;
+    const rows = this.db.prepare(`SELECT DISTINCT v.id FROM knowledge_version v JOIN knowledge_procedure p ON p.id = v.procedure_id
+      LEFT JOIN knowledge_section s ON s.version_id = v.id
+      WHERE v.status = 'published' AND (lower(p.title) LIKE ?1 OR lower(s.heading) LIKE ?1 OR lower(s.body) LIKE ?1) ORDER BY p.title`).all(like) as Row[];
+    return rows.map((r) => {
+      const v = this.versionRow(r.id);
+      const p = this.db.prepare('SELECT title FROM knowledge_procedure WHERE id = ?').get(v.procedureId) as Row;
+      const projects = (this.db.prepare('SELECT DISTINCT project_id FROM knowledge_adoption WHERE version_id = ?').all(v.id) as Row[]).map((x) => x.project_id);
+      const owners = (this.db.prepare('SELECT DISTINCT owner_organisation_id FROM knowledge_section WHERE version_id = ?').all(v.id) as Row[]).map((x) => x.owner_organisation_id);
+      return { procedureId: v.procedureId, title: p.title, versionId: v.id, versionNo: v.versionNo, kind: v.kind, contentHash: v.contentHash,
+        publishedAt: v.publishedAt, adoptedByProjects: projects, sectionOwners: owners };
+    });
+  }
+  reuseCounts() {
+    const n = (sql: string) => (this.db.prepare(sql).get() as Row).n as number;
+    return { procedures: n('SELECT COUNT(*) AS n FROM knowledge_procedure'),
+      publishedVersions: n("SELECT COUNT(*) AS n FROM knowledge_version WHERE status IN ('published','superseded')"),
+      adoptions: n('SELECT COUNT(*) AS n FROM knowledge_adoption'),
+      adoptingProjects: n('SELECT COUNT(DISTINCT project_id) AS n FROM knowledge_adoption') };
+  }
+  evidenceFor(projectId: string) {
+    const adoptions = (this.db.prepare(`SELECT a.version_id, a.adopted_at FROM knowledge_adoption a WHERE a.project_id = ? ORDER BY a.adopted_at, a.rowid`).all(projectId) as Row[])
+      .map((a) => {
+        const v = this.versionRow(a.version_id);
+        const title = (this.db.prepare('SELECT title FROM knowledge_procedure WHERE id = ?').get(v.procedureId) as Row).title as string;
+        const approvals = (this.db.prepare('SELECT * FROM knowledge_approval WHERE version_id = ? ORDER BY created_at').all(v.id) as Row[]).map(toApproval)
+          .map((x) => ({ reviewerId: x.reviewerId, decision: x.decision, hashMatches: x.contentHash === v.contentHash, at: x.createdAt }));
+        return { versionId: v.id, title, versionNo: v.versionNo, contentHash: v.contentHash, status: v.status, adoptedAt: a.adopted_at, approvals };
+      });
+    const exceptions = (this.db.prepare('SELECT * FROM knowledge_exception WHERE project_id = ? ORDER BY issued_at').all(projectId) as Row[]).map(toException)
+      .map((e) => ({ versionId: e.versionId, issuedBy: e.issuedBy, reason: e.reason, issuedAt: e.issuedAt, expiresAt: e.expiresAt }));
+    return { adoptions, exceptions };
   }
 }

@@ -1,6 +1,9 @@
 import { h, get, post, put, session, ApiError, NetworkError, queue, guidanceCache, newKey, fmt, toLocalInput } from './lib.js';
 
 const view = document.getElementById('view');
+// Screens are built from lists that may contain null (a part hidden for this role): skip those instead of printing "null".
+const replaceChildren = view.replaceChildren.bind(view);
+view.replaceChildren = (...nodes) => replaceChildren(...nodes.flat().filter((n) => n !== null && n !== undefined && n !== false));
 const titleEl = document.getElementById('title');
 const tabsEl = document.getElementById('tabs');
 const whoBtn = document.getElementById('who');
@@ -49,16 +52,32 @@ async function home() {
     h('p', {}, state.me.roles.map((r) => chip(r))),
     h('h3', {}, 'Your projects'),
     ...projects.map((p) => h('div', { class: 'card' }, h('strong', {}, p.name), h('div', { class: 'muted' }, p.status))),
+    h('p', {}, h('a', { href: '#/roles' }, 'What can my role do? Roles and access →')),
     h('h3', {}, 'Where to go'),
     h('div', { class: 'card' }, h('p', {}, 'Knowledge: procedures, review and adoption.'), h('p', {}, 'Specialists: search, client acceptance and reservation.'),
-      h('p', {}, 'Field: record inspections, work offline, sign and resolve conflicts.')));
+      h('p', {}, 'Field: record inspections, work offline, sign and resolve conflicts.'), h('p', {}, 'Insights: evidence trail and metrics. Audit: append-only log.')));
 }
 
 // ---------------- knowledge ----------------
 async function knowledgeList() {
   titleEl.textContent = 'Knowledge';
   const procs = await get('/api/procedures');
-  const out = [h('h2', {}, 'Procedures')];
+  const q = h('input', { type: 'search', placeholder: 'Search published procedures (title or text)', 'aria-label': 'Search' });
+  const found = h('div');
+  const runSearch = async () => {
+    found.replaceChildren();
+    if (!q.value.trim()) return;
+    try {
+      const r = await get(`/api/search?q=${encodeURIComponent(q.value)}`);
+      setKids(found, h('h3', {}, `${r.results.length} result(s)`),
+        ...r.results.map((x) => h('a', { class: 'card link', href: `#/version/${x.versionId}` }, h('strong', {}, x.title),
+          h('div', { class: 'row' }, chip(`v${x.versionNo}`, 'ok'), chip(x.kind), x.inspectOnly ? chip('inspect only', 'warn') : null),
+          h('div', { class: 'muted mono' }, `hash ${x.contentHash.slice(0, 12)}…`))),
+        r.hiddenCount ? h('p', { class: 'muted' }, `${r.hiddenCount} further result(s) exist but you are not permitted to see them (UC16).`) : null);
+    } catch (e) { showError(e, found); }
+  };
+  const out = [h('h2', {}, 'Locate a procedure'), h('div', { class: 'row nowrap' }, q, h('button', { type: 'button', onclick: runSearch }, 'Search')), found, h('h2', {}, 'Procedures')];
+  q.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') runSearch(); });
   for (const p of procs) out.push(h('a', { class: 'card link', href: `#/knowledge/${p.id}` },
     h('strong', {}, p.title), h('div', { class: 'row' }, p.latestPublished ? chip(`v${p.latestPublished.versionNo} published`, 'ok') : chip('no published version', 'warn'), h('span', { class: 'muted' }, `${p.versionCount} version(s)`))));
   if (has('author', 'knowledge_steward')) {
@@ -172,7 +191,8 @@ async function specialistsView() {
   view.replaceChildren(h('h2', {}, 'Find a specialist'),
     h('label', {}, 'Skill', f.skill), h('label', {}, 'Required certificate', f.cert), h('label', {}, 'Start', f.start), h('label', {}, 'Duration (whole hours)', f.hours),
     has('project_manager') ? h('label', {}, 'Project', f.project) : null,
-    h('p', {}, h('button', { type: 'button', onclick: search }, 'Search')), results,
+    h('p', {}, h('button', { type: 'button', onclick: search }, 'Search')),
+    has('project_manager') ? null : hint('Searching is open to everyone. Proposing a specialist for a project is done by the project manager (sign in as Grace Liu).'), results,
     h('h2', {}, 'Assignments'), ...assignments.map((a) => h('a', { class: 'card link', href: `#/assignment/${a.id}` },
       h('div', { class: 'row between' }, h('strong', {}, a.specialistName), chip(a.status, statusTone(a.status))), h('div', { class: 'muted' }, `${fmt.dt(a.startAt)} → ${fmt.dt(a.endAt)}`))));
 }
@@ -181,6 +201,7 @@ async function assignmentView(id) {
   titleEl.textContent = 'Assignment';
   const out = [h('p', {}, h('a', { href: '#/specialists' }, '← Specialists')),
     h('div', { class: 'row between' }, h('h2', { style: 'margin:0' }, a.specialistName), chip(a.status, statusTone(a.status))),
+    stepper(a.status),
     h('dl', { class: 'kv' }, h('dt', {}, 'Skill'), h('dd', {}, a.skill), h('dt', {}, 'Certificate'), h('dd', {}, a.requiredCertification || '–'),
       h('dt', {}, 'From'), h('dd', {}, fmt.dt(a.startAt)), h('dt', {}, 'To'), h('dd', {}, fmt.dt(a.endAt)),
       h('dt', {}, 'Travel and access'), h('dd', {}, fmt.label(a.permissionsStatus)), h('dt', {}, 'Acknowledged'), h('dd', {}, fmt.dt(a.acknowledgedAt))),
@@ -208,6 +229,9 @@ async function assignmentView(id) {
     }
     if (a.status !== 'cancelled') out.push(h('p', {}, h('button', { class: 'danger', type: 'button', onclick: act(() => post(`/api/assignments/${id}/cancel`)) }, 'Cancel assignment')));
   }
+  if (!has('project_manager')) out.push(hint('Client acceptance, reservation, extension, replacement and cancellation are done by the project manager. Sign in as Grace Liu to see these actions.'));
+  if (has('specialist') && a.specialistId !== state.me.id) out.push(hint('You can acknowledge only your own assignment.'));
+  if (has('specialist') && a.specialistId === state.me.id && a.status !== 'confirmed') out.push(hint('You can acknowledge the assignment once the project manager has confirmed it.'));
   if (has('specialist') && a.specialistId === state.me.id && a.status === 'confirmed' && !a.acknowledgedAt)
     out.push(h('p', {}, h('button', { type: 'button', onclick: act(() => post(`/api/assignments/${id}/acknowledge`)) }, 'Accept this assignment')));
   view.replaceChildren(...out);
@@ -322,23 +346,95 @@ function signForm(recordId, revisionNo) {
 // ---------------- audit ----------------
 async function auditView() {
   titleEl.textContent = 'Audit log';
+  if (!has('security_officer', 'project_manager', 'knowledge_steward', 'director')) {
+    view.replaceChildren(h('h2', {}, 'Audit log'), banner('warn', 'The audit log is open to the security officer, project manager, knowledge steward and director.'),
+      h('p', { class: 'muted' }, `You are signed in as ${state.me.name} (${state.me.roles.map(fmt.label).join(', ')}). Use the name button at the top to switch user, for example to Ivan Petrov (security officer) or Grace Liu (project manager).`));
+    return;
+  }
   const rows = await get('/api/audit?limit=60');
   view.replaceChildren(h('h2', {}, 'Recent changes'), h('p', { class: 'muted' }, 'Append-only (decision D4).'),
     ...rows.map((r) => h('div', { class: 'card' }, h('div', { class: 'row between' }, h('strong', {}, r.action), h('span', { class: 'muted' }, fmt.dt(r.at))), h('div', { class: 'muted' }, `${r.entityType} ${r.entityId.slice(-6)} · by ${r.actorId.slice(-4)}`))));
 }
 
+
+// ---------------- helpers for hints and steps ----------------
+function setKids(el, ...nodes) { el.replaceChildren(...nodes.flat().filter((n) => n !== null && n !== undefined && n !== false)); }
+function hint(text) { return h('p', { class: 'hint' }, h('span', { 'aria-hidden': 'true' }, 'ⓘ '), text); }
+const STEPS = ['Propose', 'Accept', 'Confirm', 'Permissions'];
+function stepper(status) {
+  const at = { proposed: 1, pending_approval: 1, accepted: 2, confirmed: 3, cancelled: -1 }[status] ?? 0;
+  return h('ol', { class: 'steps', 'aria-label': 'Progress' }, STEPS.map((t, i) => h('li', { class: i < at ? 'done' : i === at ? 'cur' : '' }, t)));
+}
+
+// ---------------- insights (UC02 and UC03) ----------------
+async function insightsView() {
+  titleEl.textContent = 'Insights';
+  const out = [];
+  if (has('project_manager', 'client_representative')) {
+    const projects = await get('/api/projects');
+    const sel = h('select', {}, projects.map((p) => h('option', { value: p.id }, p.name)));
+    const box = h('div');
+    const load = async () => {
+      box.replaceChildren();
+      if (!sel.value) return;
+      try {
+        const r = await get(`/api/projects/${sel.value}/evidence`);
+        setKids(box,
+          r.readOnly ? hint('Read-only view for the client representative.') : null,
+          h('h3', {}, 'Procedure versions in use'),
+          ...(r.procedures.length ? r.procedures.map((x) => h('div', { class: 'card' }, h('div', { class: 'row between' }, h('strong', {}, `${x.title} v${x.versionNo}`), chip(x.status, statusTone(x.status))),
+            h('div', { class: 'muted' }, `${x.validApprovals} valid approval(s) of ${x.approvals} · adopted ${fmt.d(x.adoptedAt)}`), h('div', { class: 'muted mono' }, `hash ${x.contentHash.slice(0, 16)}…`))) : [h('p', { class: 'muted' }, 'None recorded.')]),
+          h('h3', {}, 'Temporary exceptions'),
+          ...(r.exceptions.length ? r.exceptions.map((x) => h('div', { class: 'card' }, h('strong', {}, x.reason), h('div', { class: 'muted' }, `${fmt.d(x.issuedAt)} → ${fmt.d(x.expiresAt)}`))) : [h('p', { class: 'muted' }, 'No exception record found.')]),
+          h('h3', {}, 'Specialist assignments'),
+          ...(r.assignments.length ? r.assignments.map((x) => h('div', { class: 'card' }, h('div', { class: 'row between' }, h('strong', {}, x.specialist), chip(x.status, statusTone(x.status))),
+            h('div', { class: 'muted' }, `${fmt.dt(x.startAt)} → ${fmt.dt(x.endAt)}`), h('div', { class: 'muted' }, `Client acceptance: ${x.clientAccepted ? `yes (${x.acceptedBy})` : 'not recorded'} · slots ${x.reservedSlots} · certificate ${x.certificate}`))) : [h('p', { class: 'muted' }, 'None.')]),
+          h('h3', {}, 'Gaps in the chain'),
+          ...(r.gaps.length ? r.gaps.map((g) => banner('warn', g)) : [banner('ok', 'No gaps found.')]));
+      } catch (e) { showError(e, box); }
+    };
+    sel.addEventListener('change', load);
+    out.push(h('h2', {}, 'Evidence trail'), h('p', { class: 'muted' }, 'UC03: what was in force, who approved it, and which gaps exist.'), h('label', {}, 'Project', sel), box);
+    await load();
+  }
+  if (has('director')) {
+    const m = await get('/api/metrics');
+    out.push(h('h2', {}, 'Reuse and allocation'),
+      h('div', { class: 'card' }, h('strong', {}, 'Reuse'), h('p', { class: 'big' }, String(m.reuse.adoptionsPerPublishedVersion)), h('div', { class: 'muted' }, m.reuse.definition),
+        h('div', { class: 'muted' }, `${m.reuse.adoptions} adoption(s), ${m.reuse.publishedVersions} published version(s), ${m.reuse.procedures} procedure(s)`)),
+      h('div', { class: 'card' }, h('strong', {}, 'Allocation'), h('p', { class: 'big' }, m.allocation.averageConfirmedHours === null ? 'no confirmed assignment' : `${m.allocation.averageConfirmedHours} h`),
+        h('div', { class: 'muted' }, m.allocation.definition), h('div', { class: 'muted' }, `${m.allocation.assignments} assignment(s), ${m.allocation.confirmed} confirmed`),
+        ...m.allocation.byOffice.map((o) => h('div', { class: 'row between' }, h('span', {}, o.office), o.restricted ? chip('fewer than 5: hidden', 'warn') : h('strong', {}, String(o.assignments))))),
+      h('p', { class: 'muted' }, `Not implemented: ${m.notImplemented.join('; ')}. As of ${fmt.dt(m.asOf)}.`));
+  }
+  if (!out.length) out.push(h('h2', {}, 'Insights'), banner('warn', 'Evidence trails are for the project manager and, read-only, the client representative. Reuse and allocation metrics are for the director.'),
+    h('p', { class: 'muted' }, `You are signed in as ${state.me.name} (${state.me.roles.map(fmt.label).join(', ')}). Switch user with the name button at the top, for example Grace Liu or Julia Novak.`));
+  view.replaceChildren(...out.filter(Boolean));
+}
+
+// ---------------- roles and access (Table 3 of Coursework 1) ----------------
+async function rolesView() {
+  titleEl.textContent = 'Roles and access';
+  const { actors, systems } = await get('/api/actors');
+  view.replaceChildren(h('p', {}, h('a', { href: '#/' }, '← Home')), h('h2', {}, 'Actors of Nexus'),
+    h('p', { class: 'muted' }, 'Roles from the use case model. The list shows what each role can do in this prototype.'),
+    ...actors.map((a) => h('div', { class: `card${state.me.roles.includes(a.role) ? ' mine' : ''}` }, h('div', { class: 'row between' }, h('strong', {}, fmt.label(a.role)), chip(a.kind)),
+      h('div', { class: 'muted' }, a.summary), h('ul', {}, a.does.map((d) => h('li', {}, d))), h('div', { class: 'muted' }, `Limit: ${a.limits}`))),
+    h('h3', {}, 'External systems (simulated)'),
+    ...systems.map((x) => h('div', { class: 'card' }, h('strong', {}, x.name), h('div', { class: 'muted' }, `${x.role}. Here: ${x.simulated}.`))));
+}
+
 // ---------------- shell ----------------
-const TABS = [['#/', 'Home', '⌂'], ['#/knowledge', 'Knowledge', '☰'], ['#/specialists', 'Specialists', '☺'], ['#/field', 'Field', '✎']];
+const TABS = [['#/', 'Home', '⌂'], ['#/knowledge', 'Knowledge', '☰'], ['#/specialists', 'Specialists', '☺'], ['#/field', 'Field', '✎'], ['#/insights', 'Insights', '◔'], ['#/audit', 'Audit', '✓']];
 function renderTabs() {
   const here = location.hash || '#/';
   const tabs = [...TABS];
-  if (has('security_officer', 'project_manager', 'knowledge_steward', 'director')) tabs.push(['#/audit', 'Audit', '✓']);
   tabsEl.hidden = false;
   tabsEl.replaceChildren(...tabs.map(([href, label, icon]) => h('a', { href, 'aria-current': (href === '#/' ? here === '#/' : here.startsWith(href) || (href === '#/knowledge' && here.startsWith('#/version')) || (href === '#/specialists' && here.startsWith('#/assignment')) || (href === '#/field' && here.startsWith('#/inspection'))) ? 'page' : null }, h('span', { 'aria-hidden': 'true' }, icon), label)));
 }
 
 async function render() {
-  if (!session.userId) { tabsEl.hidden = true; whoBtn.hidden = true; modeBtn.hidden = true; return signIn(); }
+  if (!session.userId) { tabsEl.hidden = true; document.getElementById('rolebar').hidden = true; whoBtn.hidden = true; modeBtn.hidden = true; return signIn(); }
   const section = location.hash.replace(/^#\/?/, '').split('/');
   renderTabs();
   try {
@@ -350,6 +446,8 @@ async function render() {
     else if (section[0] === 'field') await fieldList();
     else if (section[0] === 'inspection') await inspectionView(section[1]);
     else if (section[0] === 'audit') await auditView();
+    else if (section[0] === 'insights') await insightsView();
+    else if (section[0] === 'roles') await rolesView();
     else await home();
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) { session.userId = null; return boot(); }
@@ -359,10 +457,13 @@ async function render() {
 }
 
 async function boot() {
-  if (!session.userId) { whoBtn.hidden = true; return render(); }
+  if (!session.userId) { whoBtn.hidden = true; document.getElementById('rolebar').hidden = true; return render(); }
   try { state.me = await get('/api/me'); } catch (e) { if (e instanceof ApiError) { session.userId = null; return render(); } }
   whoBtn.hidden = false; modeBtn.hidden = false;
   whoBtn.textContent = state.me ? `${state.me.name.split(' ')[0]} ⏏` : 'Sign out';
+  const rb = document.getElementById('rolebar');
+  rb.hidden = !state.me; if (state.me) rb.textContent = `Signed in as ${state.me.name} · ${state.me.roles.map(fmt.label).join(', ')} · ${state.me.office}`;
+  whoBtn.title = 'Switch user';
   await render();
 }
 whoBtn.addEventListener('click', () => { session.userId = null; location.hash = '#/'; boot(); });
