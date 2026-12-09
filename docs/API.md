@@ -9,6 +9,10 @@ Base path `/api`. JSON in/out. Demo sign-in: send `X-User-Id: <person id>` (list
 | GET | /api/me | Identity | Current person |
 | GET | /api/organisations | Identity | Organisations |
 | GET | /api/projects, /api/projects/:id | Identity | Projects visible to actor / one project |
+| GET | /api/search?q= | Insight | Locate published procedures; access decision per result (UC01, UC16) |
+| GET | /api/metrics | Insight | Reuse and allocation metrics, director only (UC02) |
+| GET | /api/projects/:id/evidence | Insight | Evidence trail of a project with gaps (UC03) |
+| GET | /api/actors | Identity | Actor catalogue and simulated external systems (public) |
 | GET/POST | /api/procedures | Knowledge | List / create procedure |
 | GET | /api/procedures/:id | Knowledge | Procedure with versions |
 | POST | /api/procedures/:id/versions | Knowledge | New version (canonical or variant) |

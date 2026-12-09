@@ -425,7 +425,7 @@ async function rolesView() {
 }
 
 // ---------------- shell ----------------
-const TABS = [['#/', 'Home', '⌂'], ['#/knowledge', 'Knowledge', '☰'], ['#/specialists', 'Specialists', '☺'], ['#/field', 'Field', '✎'], ['#/insights', 'Insights', '◔'], ['#/audit', 'Audit', '✓']];
+const TABS = [['#/', 'Home', '⌂'], ['#/knowledge', 'Knowledge', '☰'], ['#/specialists', 'Specialists', '☺'], ['#/field', 'Field', '✎'], ['#/insights', 'Insights', '∑'], ['#/audit', 'Audit', '✓']];
 function renderTabs() {
   const here = location.hash || '#/';
   const tabs = [...TABS];
