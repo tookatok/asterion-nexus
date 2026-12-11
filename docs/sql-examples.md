@@ -1,8 +1,10 @@
 # SQL and the database design
 
-The back end stores its data in SQLite (`node:sqlite`). `erd.png` is the entity relationship diagram drawn from the real schema: continuous lines are foreign keys that the database enforces inside one component; dashed red lines are references to another component by identifier only, which the architecture allows (assumption SA1) and the database does not check.
+The back end stores its data in SQLite (`node:sqlite`). The two ERD images are the entity relationship diagram drawn from the real schema: continuous lines are foreign keys that the database enforces inside one component; dashed red lines are references to another component by identifier only, which the architecture allows (assumption SA1) and the database does not check.
 
-![ERD](erd.png)
+![ERD: Identity and Knowledge](erd-identity-knowledge.png)
+
+![ERD: Specialist, FieldWork and Audit](erd-specialist-fieldwork-audit.png)
 
 The examples below were run against a freshly seeded database. The output is shown as it was returned.
 
