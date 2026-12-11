@@ -1,14 +1,20 @@
 {
-  "name": "asterion-nexus",
+  "name": "nexus-backend",
   "version": "1.0.0",
-  "description": "Asterion Nexus: component-based mobile web application (CP70055E Mobile Web Component Development, Coursework 2)",
+  "description": "Asterion Nexus REST back end (Node.js and Express) for CP70055E Coursework 2",
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
-  "engines": { "node": ">=22.18" },
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server/main.ts",
     "dev": "node --disable-warning=ExperimentalWarning --watch src/server/main.ts",
     "test": "node --disable-warning=ExperimentalWarning --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.3.0"
   }
 }

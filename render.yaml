@@ -9,4 +9,4 @@ services:
       - key: NEXUS_DB
         value: /tmp/nexus.db   # free plan has no persistent disk; demo data is re-seeded at start
       - key: PORT
-        value: "3000"
+        value: "8080"

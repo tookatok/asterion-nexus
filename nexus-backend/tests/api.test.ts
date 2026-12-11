@@ -4,6 +4,9 @@ import type { Server } from 'node:http';
 import { openDb } from '../src/shared/kernel.ts';
 import { buildServer } from '../src/server/app.ts';
 import { seed } from '../src/server/seed.ts';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 let server: Server;
 let base = '';
@@ -15,6 +18,10 @@ const call = async (method: string, path: string, user?: string, body?: unknown)
 const uid = (name: string) => users.find((u) => u.name.startsWith(name))!.id;
 
 before(async () => {
+  // A stand-in for the built React client, so that static serving and the single-page fallback can be tested.
+  const dir = mkdtempSync(join(tmpdir(), 'nexus-static-'));
+  writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Nexus</title><div id="root"></div>');
+  process.env.NEXUS_STATIC = dir;
   const built = buildServer(openDb(':memory:'));
   seed(built.components);
   server = built.server;
@@ -79,8 +86,21 @@ test('REST: offline upload retry is safe (200 duplicate) and a conflicting key i
   assert.equal(clash.status, 409);
 });
 
-test('UI: the static client is served', async () => {
+test('UI: the built client is served, with a fallback for client-side routes', async () => {
   const res = await fetch(base + '/');
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type') ?? '', /text\/html/);
+  const deep = await fetch(base + '/knowledge/abc');
+  assert.equal(deep.status, 200);
+  assert.match(await deep.text(), /id="root"/);
+});
+
+test('Express: unknown endpoint gives 404, wrong method gives 405, invalid JSON gives 400, CORS is enabled', async () => {
+  assert.equal((await call('GET', '/api/nothing', uid('Grace'))).status, 404);
+  assert.equal((await call('DELETE', '/api/health')).status, 405);
+  const bad = await fetch(base + '/api/procedures', { method: 'POST', headers: { 'content-type': 'application/json', 'x-user-id': uid('Grace') }, body: '{oops' });
+  assert.equal(bad.status, 400);
+  assert.equal(((await bad.json()) as any).error.code, 'BAD_JSON');
+  const pre = await fetch(base + '/api/health', { headers: { origin: 'http://localhost:3000' } });
+  assert.equal(pre.headers.get('access-control-allow-origin'), '*');
 });

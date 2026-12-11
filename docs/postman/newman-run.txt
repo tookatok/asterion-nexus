@@ -1,0 +1,164 @@
+newman
+
+Asterion Nexus REST API
+
+❏ 1 Setup
+↳ Health check
+  GET http://localhost:8080/api/health [200 OK, 378B, 40ms]
+  ✓  Status is 200
+  ✓  Service is ok
+
+↳ List demo users (public)
+  GET http://localhost:8080/api/users [200 OK, 2.69kB, 10ms]
+  ✓  Status is 200
+  ✓  Fifteen demo people
+
+↳ Actors and systems (public)
+  GET http://localhost:8080/api/actors [200 OK, 3.36kB, 7ms]
+  ✓  Status is 200
+  ✓  Eleven actors
+
+↳ Request without a user is refused
+  GET http://localhost:8080/api/me [401 Unauthorized, 371B, 4ms]
+  ✓  Status is 401
+
+↳ Current user
+  GET http://localhost:8080/api/me [200 OK, 465B, 3ms]
+  ✓  Status is 200
+  ✓  Is a project manager
+
+↳ Projects of the user
+  GET http://localhost:8080/api/projects [200 OK, 514B, 3ms]
+  ✓  Status is 200
+  ✓  Has projects
+
+❏ 2 Knowledge
+↳ List procedures
+  GET http://localhost:8080/api/procedures [200 OK, 691B, 3ms]
+  ✓  Status is 200
+
+↳ One procedure with its versions
+  GET http://localhost:8080/api/procedures/prc_935435e920 [200 OK, 1.21kB, 3ms]
+  ✓  Status is 200
+  ✓  Has versions
+
+↳ Search published procedures (UC01)
+  GET http://localhost:8080/api/search?q=pressure [200 OK, 585B, 5ms]
+  ✓  Status is 200
+  ✓  Finds a result
+
+↳ Search as client representative (UC16)
+  GET http://localhost:8080/api/search?q=pressure [200 OK, 584B, 3ms]
+  ✓  Status is 200
+  ✓  Sees only adopted versions
+
+↳ Create a procedure (author)
+  POST http://localhost:8080/api/procedures [403 Forbidden, 418B, 9ms]
+  ✓  A reviewer cannot create a procedure (403)
+
+↳ Version detail
+  GET http://localhost:8080/api/versions/ver_390a4a4977 [200 OK, 2.04kB, 2ms]
+  ✓  Status is 200
+  ✓  Published and immutable
+
+❏ 3 Specialists
+↳ Search specialists with eligibility (D9)
+  GET http://localhost:8080/api/specialists?skill=pressure vessel inspection&certification=PV-CERT&startAt=2027-01-10T08:00:00.000Z&endAt=2027-01-10T16:00:00.000Z [200 OK, 1.51kB, 4ms]
+  ✓  Status is 200
+  ✓  Mateo is eligible
+
+↳ Propose an assignment
+  POST http://localhost:8080/api/assignments [201 Created, 681B, 3ms]
+  ✓  Created (201)
+
+↳ Confirm before client acceptance is refused
+  POST http://localhost:8080/api/assignments/asg_fac01de2d8/confirm [409 Conflict, 418B, 3ms]
+  ✓  Refused (409)
+
+↳ Record client acceptance
+  POST http://localhost:8080/api/assignments/asg_fac01de2d8/acceptance [200 OK, 913B, 5ms]
+  ✓  Status is 200
+
+↳ Reserve and confirm slots (D10)
+  POST http://localhost:8080/api/assignments/asg_fac01de2d8/confirm [200 OK, 1.04kB, 4ms]
+  ✓  Status is 200
+  ✓  Confirmed
+
+↳ List assignments
+  GET http://localhost:8080/api/assignments [200 OK, 1.04kB, 3ms]
+  ✓  Status is 200
+
+❏ 4 Field work
+↳ Prepare an inspection
+  POST http://localhost:8080/api/inspections [201 Created, 504B, 4ms]
+  ✓  Created (201)
+
+↳ Upload a revision with a client key (D16)
+  POST http://localhost:8080/api/inspections/rec_aa0c1f55d1/submissions [201 Created, 380B, 5ms]
+  ✓  Created (201)
+
+↳ Send the same key again: same receipt (UC19)
+  POST http://localhost:8080/api/inspections/rec_aa0c1f55d1/submissions [200 OK, 374B, 2ms]
+  ✓  Duplicate is recognised
+
+↳ Same key, other content is refused
+  POST http://localhost:8080/api/inspections/rec_aa0c1f55d1/submissions [409 Conflict, 418B, 3ms]
+  ✓  Conflict (409)
+
+↳ Sign the revision (client signatory)
+  POST http://localhost:8080/api/inspections/rec_aa0c1f55d1/sign [201 Created, 519B, 3ms]
+  ✓  Created (201)
+
+↳ Read the record
+  GET http://localhost:8080/api/inspections/rec_aa0c1f55d1 [200 OK, 1.46kB, 3ms]
+  ✓  Status is 200
+  ✓  One signed snapshot
+
+❏ 5 Insight and audit
+↳ Evidence trail of a project (UC03)
+  GET http://localhost:8080/api/projects/prj_037f5535a2/evidence [200 OK, 1.01kB, 8ms]
+  ✓  Status is 200
+  ✓  Lists gaps
+
+↳ Evidence trail, read-only for the client
+  GET http://localhost:8080/api/projects/prj_037f5535a2/evidence [200 OK, 1.01kB, 3ms]
+  ✓  Status is 200
+  ✓  Read only
+
+↳ Reuse metrics as director (UC02)
+  GET http://localhost:8080/api/metrics [200 OK, 891B, 3ms]
+  ✓  Status is 200
+  ✓  Has reuse and allocation
+
+↳ Reuse metrics as project manager is refused
+  GET http://localhost:8080/api/metrics [403 Forbidden, 400B, 3ms]
+  ✓  Forbidden (403)
+
+↳ Audit log as security officer
+  GET http://localhost:8080/api/audit?limit=20 [200 OK, 4.84kB, 5ms]
+  ✓  Status is 200
+  ✓  Entries exist
+
+↳ Audit log as specialist is refused
+  GET http://localhost:8080/api/audit?limit=20 [403 Forbidden, 455B, 2ms]
+  ✓  Forbidden (403)
+
+┌─────────────────────────┬─────────────────┬─────────────────┐
+│                         │        executed │          failed │
+├─────────────────────────┼─────────────────┼─────────────────┤
+│              iterations │               1 │               0 │
+├─────────────────────────┼─────────────────┼─────────────────┤
+│                requests │              30 │               0 │
+├─────────────────────────┼─────────────────┼─────────────────┤
+│            test-scripts │              30 │               0 │
+├─────────────────────────┼─────────────────┼─────────────────┤
+│      prerequest-scripts │               1 │               0 │
+├─────────────────────────┼─────────────────┼─────────────────┤
+│              assertions │              46 │               0 │
+├─────────────────────────┴─────────────────┴─────────────────┤
+│ total run duration: 659ms                                   │
+├─────────────────────────────────────────────────────────────┤
+│ total data received: 22kB (approx)                          │
+├─────────────────────────────────────────────────────────────┤
+│ average response time: 5ms [min: 2ms, max: 40ms, s.d.: 6ms] │
+└─────────────────────────────────────────────────────────────┘

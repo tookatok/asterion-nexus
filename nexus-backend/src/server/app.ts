@@ -42,6 +42,6 @@ export function buildServer(db: Db): { server: Server; components: Components } 
     { method: 'GET', path: '/api/actors', public: true, handler: () => ({ actors: ACTORS, systems: SYSTEMS }) },
     ...auditRoutes(c.audit, c.identity),
   ];
-  const uiDir = join(import.meta.dirname, '..', '..', 'ui');
+  const uiDir = process.env.NEXUS_STATIC ?? join(import.meta.dirname, '..', '..', 'public');
   return { server: createApp(routes, c.identity, uiDir), components: c };
 }

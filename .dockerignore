@@ -1,5 +1,5 @@
-node_modules
-data
-docs
-tests
+**/node_modules
+**/dist
+**/data
 .git
+docs
